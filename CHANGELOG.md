@@ -2,6 +2,11 @@
 
 The app shows the section for the new version when an update is available. Keep each line short.
 
+## v1.4.1
+
+- When replying, Autopilot makes the window full height instead of maximizing it (the width stays the same)
+- The window goes back to its old size and place afterwards, as before
+
 ## v1.4.0
 
 - Fix for the page freezing (no new chats, no orange dot until you refresh): the extension refreshes the site tab by itself

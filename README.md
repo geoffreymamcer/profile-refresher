@@ -113,7 +113,7 @@ Read-only. Nothing is ever sent. For each profile, in run order:
 
 1. Checks the **left Messages icon** for the orange dot, without resizing the window. The global-chat
    icon on the right is ignored.
-2. If there's a dot: maximizes the window, opens the chat list, and opens every unread conversation
+2. If there's a dot: makes the window as tall as the screen (same width; restored afterwards), opens the chat list, and opens every unread conversation
    (`NEW` / number badge) one by one. **The ad row ("Sniffies Plus" / "One-Day Deal…") is never
    clicked**, and four separate checks guard against it.
 3. In each chat, scrolls up until the whole history is loaded, reads every message, then goes Back, Back

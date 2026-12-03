@@ -258,9 +258,9 @@ async function doReadChats(tab, job) {
   const win = await chrome.windows.get(tab.windowId);
   const saved = { state: win.state, left: win.left, top: win.top, width: win.width, height: win.height };
   try {
-    if (win.state !== "maximized") {
-      await chrome.windows.update(win.id, { state: "maximized" });
-      await sleep(1200); // let the page re-layout
+    if (win.state !== "maximized" && win.state !== "fullscreen") {
+      await stretchToFullHeight(win);
+      await sleep(800); // let the page re-layout
     }
     return await inject(tab, readChats, job);
   } finally {
@@ -275,6 +275,41 @@ async function doReadChats(tab, job) {
     } catch {
       // window closed meanwhile
     }
+  }
+}
+
+/**
+ * Make the window as tall as the screen (top of the screen to the taskbar) without changing its width,
+ * kept inside the screen sideways. A minimized window is restored first. Not a maximize: the width stays.
+ */
+async function stretchToFullHeight(win) {
+  if (win.state === "minimized") {
+    await chrome.windows.update(win.id, { state: "normal" });
+    await sleep(300);
+    win = await chrome.windows.get(win.id);
+  }
+  const area = await workAreaFor(win);
+  if (!area) {
+    await chrome.windows.update(win.id, { state: "maximized" }); // screen size unknown: old behavior
+    return;
+  }
+  const width = Math.min(win.width, area.width);
+  const left = Math.min(Math.max(win.left, area.left), area.left + area.width - width);
+  await chrome.windows.update(win.id, { state: "normal", left, top: area.top, width, height: area.height });
+}
+
+/** The usable part (without the taskbar) of the screen the window is mostly on. */
+async function workAreaFor(win) {
+  try {
+    const displays = await chrome.system.display.getInfo();
+    const cx = win.left + win.width / 2;
+    const cy = win.top + win.height / 2;
+    const inside = (d) => cx >= d.bounds.left && cx < d.bounds.left + d.bounds.width &&
+                          cy >= d.bounds.top && cy < d.bounds.top + d.bounds.height;
+    const d = displays.find(inside) ?? displays.find((x) => x.isPrimary) ?? displays[0];
+    return d?.workArea ?? null;
+  } catch {
+    return null;
   }
 }
 

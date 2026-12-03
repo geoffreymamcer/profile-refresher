@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Profile Refresher Helper",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Developed by Jeymeyzer. XYZ Chatter (Team Mel). Runs the status steps when Profile Refresher asks; talks only to the app on localhost.",
   "author": "Jeymeyzer · XYZ Chatter (Team Mel)",
   "permissions": [
     "scripting",
     "tabs",
-    "storage"
+    "storage",
+    "system.display"
   ],
   "host_permissions": [
     "<all_urls>"
