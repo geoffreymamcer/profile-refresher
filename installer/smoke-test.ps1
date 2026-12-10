@@ -89,26 +89,37 @@ $chromeExe = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:
 if ($chromeExe) {
     Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force
     $ud = Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data'
-    New-Item -ItemType Directory -Force (Join-Path $ud 'Profile 7'), (Join-Path $ud 'Profile 8') | Out-Null
-    @{ profile = @{ info_cache = @{ 'Profile 7' = @{ name = 'test-with-ext' }; 'Profile 8' = @{ name = 'test-without' } } } } |
+    New-Item -ItemType Directory -Force (Join-Path $ud 'Profile 7'), (Join-Path $ud 'Profile 8'), (Join-Path $ud 'Profile 9') | Out-Null
+    @{ profile = @{ info_cache = @{ 'Profile 7' = @{ name = 'test-a' }; 'Profile 8' = @{ name = 'test-without' }; 'Profile 9' = @{ name = 'test-b' } } } } |
         ConvertTo-Json -Depth 5 | Set-Content (Join-Path $ud 'Local State') -Encoding UTF8
     $extDir = Join-Path $dir 'extension'
     @{ extensions = @{ settings = @{ abcdefghijklmnopabcdefghijklmnop = @{ path = $extDir; location = 4; state = 1 } } } } |
         ConvertTo-Json -Depth 6 | Set-Content (Join-Path $ud 'Profile 7\Secure Preferences') -Encoding UTF8
+    Copy-Item (Join-Path $ud 'Profile 7\Secure Preferences') (Join-Path $ud 'Profile 9\Secure Preferences')
     '{}' | Set-Content (Join-Path $ud 'Profile 8\Secure Preferences') -Encoding UTF8
 
+    # Site and a short wait between profiles (typed into the app's fields).
+    (Find 'OpenSiteBox').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('example.com')
+    (Find 'OpenGapBox').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('6')
     (Find 'OpenAllButton').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    $launched = $null
-    $deadline = (Get-Date).AddSeconds(30)
+    $a = $null; $b = $null
+    $deadline = (Get-Date).AddSeconds(45)
     do {
-        Start-Sleep 2
-        $cmds = @(Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | ForEach-Object CommandLine)
-        $launched = $cmds | Where-Object { $_ -like '*--profile-directory=*Profile 7*' } | Select-Object -First 1
-    } until ($launched -or (Get-Date) -gt $deadline)
+        Start-Sleep 1
+        $procs = @(Get-CimInstance Win32_Process -Filter "Name='chrome.exe'")
+        if (!$a) { $a = $procs | Where-Object { $_.CommandLine -like '*--profile-directory=*Profile 7*' } | Select-Object -First 1 }
+        if (!$b) { $b = $procs | Where-Object { $_.CommandLine -like '*--profile-directory=*Profile 9*' } | Select-Object -First 1 }
+        if ($a -and !$aAt) { $aAt = Get-Date }
+        if ($b -and !$bAt) { $bAt = Get-Date }
+    } until (($a -and $b) -or (Get-Date) -gt $deadline)
     Shot '4a-open-all'
-    if (!$launched) { throw 'Open all did not open the profile with the extension' }
-    if ($cmds | Where-Object { $_ -like '*Profile 8*' }) { throw 'Open all opened a profile without the extension' }
-    Write-Host "Open all launched: $launched"
+    if (!$a -or !$b) { throw "Open all did not open both profiles with the extension (a=$([bool]$a) b=$([bool]$b))" }
+    if ($procs | Where-Object { $_.CommandLine -like '*Profile 8*' }) { throw 'Open all opened a profile without the extension' }
+    if ($a.CommandLine -notlike '*https://example.com*') { throw "The site was not opened: $($a.CommandLine)" }
+    $apart = ($bAt - $aAt).TotalSeconds
+    Write-Host "Open all launched: $($a.CommandLine)"
+    Write-Host ("Second profile opened {0:0.0} s after the first (wait set to 6 s)" -f $apart)
+    if ($apart -lt 4.5) { throw 'Profiles were not opened with the wait in between' }
     Start-Sleep 6
     Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep 2

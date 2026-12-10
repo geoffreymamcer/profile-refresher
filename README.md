@@ -150,11 +150,15 @@ site tab was refreshed by the extension (<reason>)`. The extension keeps the las
 ## Open all profiles at once
 
 **Open all profiles with the extension** (Profiles card) opens every profile of the selected browser that
-has the helper extension loaded, one after another so the taskbar keeps the same order (sorted by name:
-prem2 before prem10). Profiles that are already open are skipped, then the list is detected. Tick
-**Also open the site in each one** to open the address from *Site tab* too; leave it off if the browser
-already reopens your tabs, or you'll get the site twice. A profile where the extension is turned off is
-named in the log.
+has the helper extension loaded, one at a time, sorted by name (prem2 before prem10) so the taskbar keeps
+that order. Profiles that are already open are skipped; when it's done, the list is detected.
+
+- **Site to open**: each profile opens straight to this address (for example `example.com`). Leave it
+  empty to open only the profiles.
+- **Wait between**: seconds between one profile and the next (default 20). The status line counts down
+  to the next one; click the button (now **Stop opening**) to stop.
+
+A profile where the extension is turned off is named in the log.
 
 ## Use "Autopilot mode"
 
