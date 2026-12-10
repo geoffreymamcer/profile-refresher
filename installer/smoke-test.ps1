@@ -116,7 +116,12 @@ if ($chromeExe) {
     if (!$a -or !$b) { throw "Open all did not open both profiles with the extension (a=$([bool]$a) b=$([bool]$b))" }
     if ($procs | Where-Object { $_.CommandLine -like '*Profile 8*' }) { throw 'Open all opened a profile without the extension' }
     if ($a.CommandLine -notlike '*https://example.com*') { throw "The site was not opened: $($a.CommandLine)" }
-    $apart = ($bAt - $aAt).TotalSeconds
+    $apart = ($b.CreationDate - $a.CreationDate).TotalSeconds
+    $logCond = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
+    foreach ($li in (Find 'LogList').FindAll([System.Windows.Automation.TreeScope]::Descendants, $logCond)) {
+        if ($li.Current.Name -like '*Open all*') { Write-Host "  app log: $($li.Current.Name)" }
+    }
+    Write-Host "  Profile 7 process started $($a.CreationDate.ToString('HH:mm:ss.fff')), Profile 9 $($b.CreationDate.ToString('HH:mm:ss.fff'))
     Write-Host "Open all launched: $($a.CommandLine)"
     Write-Host ("Second profile opened {0:0.0} s after the first (wait set to 6 s)" -f $apart)
     if ($apart -lt 4.5) { throw 'Profiles were not opened with the wait in between' }
