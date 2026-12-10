@@ -102,29 +102,30 @@ if ($chromeExe) {
     (Find 'OpenSiteBox').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('example.com')
     (Find 'OpenGapBox').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('6')
     (Find 'OpenAllButton').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    $a = $null; $b = $null
+    # The first chrome.exe stays (it becomes the browser). A later one hands its profile over to the running
+    # browser and exits at once, so the second profile is checked through the app's log instead.
+    $logCond = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
+    function OpenLog { @((Find 'LogList').FindAll([System.Windows.Automation.TreeScope]::Descendants, $logCond) |
+        ForEach-Object { $_.Current.Name } | Where-Object { $_ -like '*Open all:*' }) }
+    $a = $null
     $deadline = (Get-Date).AddSeconds(45)
     do {
         Start-Sleep 1
         $procs = @(Get-CimInstance Win32_Process -Filter "Name='chrome.exe'")
         if (!$a) { $a = $procs | Where-Object { $_.CommandLine -like '*--profile-directory=*Profile 7*' } | Select-Object -First 1 }
-        if (!$b) { $b = $procs | Where-Object { $_.CommandLine -like '*--profile-directory=*Profile 9*' } | Select-Object -First 1 }
-        if ($a -and !$aAt) { $aAt = Get-Date }
-        if ($b -and !$bAt) { $bAt = Get-Date }
-    } until (($a -and $b) -or (Get-Date) -gt $deadline)
+        $log = OpenLog
+    } until (($a -and ($log -like '*opened test-b (2 of 2)*')) -or (Get-Date) -gt $deadline)
     Shot '4a-open-all'
-    if (!$a -or !$b) { throw "Open all did not open both profiles with the extension (a=$([bool]$a) b=$([bool]$b))" }
-    if ($procs | Where-Object { $_.CommandLine -like '*Profile 8*' }) { throw 'Open all opened a profile without the extension' }
+    $log | ForEach-Object { Write-Host "  app log: $_" }
+    if (!$a) { throw 'Open all did not open the first profile with the extension' }
+    if (!($log -like '*opened test-b (2 of 2)*')) { throw 'Open all did not open the second profile' }
+    if ($log -like '*test-without*') { throw 'Open all opened a profile without the extension' }
     if ($a.CommandLine -notlike '*https://example.com*') { throw "The site was not opened: $($a.CommandLine)" }
-    $apart = ($b.CreationDate - $a.CreationDate).TotalSeconds
-    $logCond = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
-    foreach ($li in (Find 'LogList').FindAll([System.Windows.Automation.TreeScope]::Descendants, $logCond)) {
-        if ($li.Current.Name -like '*Open all*') { Write-Host "  app log: $($li.Current.Name)" }
-    }
-    Write-Host "  Profile 7 process started $($a.CreationDate.ToString('HH:mm:ss.fff')), Profile 9 $($b.CreationDate.ToString('HH:mm:ss.fff'))"
+    $t = { param($line) [datetime]::ParseExact($line.Substring(0, 8), 'HH:mm:ss', $null) }
+    $apart = ((& $t ($log -like '*opened test-b*')[0]) - (& $t ($log -like '*opened test-a*')[0])).TotalSeconds
     Write-Host "Open all launched: $($a.CommandLine)"
-    Write-Host ("Second profile opened {0:0.0} s after the first (wait set to 6 s)" -f $apart)
-    if ($apart -lt 4.5) { throw 'Profiles were not opened with the wait in between' }
+    Write-Host "Second profile opened $apart s after the first (wait set to 6 s; log has whole seconds)"
+    if ($apart -lt 5) { throw 'Profiles were not opened with the wait in between' }
     Start-Sleep 6
     Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep 2
