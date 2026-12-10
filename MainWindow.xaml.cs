@@ -81,7 +81,10 @@ public partial class MainWindow : Window
         TelegramIncludeTextCheck.IsChecked = _settings.TelegramIncludeText;
         DryRunCheck.IsChecked = _settings.ReplyDryRun;
         (_settings.AutopilotMultitask ? MultitaskModeRadio : FocusModeRadio).IsChecked = true;
-        OpenSiteCheck.IsChecked = _settings.OpenSiteWithProfiles;
+        // First time: take the old "also open the Site tab address" choice over.
+        OpenSiteBox.Text = _settings.OpenSiteUrl ??
+            (_settings.OpenSiteWithProfiles ? ProfileLauncher.SiteUrl(_settings.SiteTabMatch) ?? "" : "");
+        OpenGapBox.Text = _settings.OpenGapSeconds;
         AutoRefreshCheck.IsChecked = _settings.AutoRefreshEnabled;
         AutoRefreshMinutesBox.Text = _settings.AutoRefreshMinutes;
 
@@ -377,13 +380,43 @@ public partial class MainWindow : Window
 
     private async void Detect_Click(object sender, RoutedEventArgs e) => await DetectAsync();
 
-    /// <summary>Opens every profile that has the helper extension (except ones already open), then detects.</summary>
+    private CancellationTokenSource? _openCts;
+
+    /// <summary>
+    /// Opens every profile that has the helper extension (except ones already open), one at a time with a pause
+    /// in between, each with the site from "Site to open". Then detects. Clicking again while it runs stops it.
+    /// </summary>
     private async void OpenAll_Click(object sender, RoutedEventArgs e)
     {
+        if (_openCts is not null) // running: this click is "Stop opening"
+        {
+            _openCts.Cancel();
+            return;
+        }
         if (_cts is not null || _detecting) return;
+
+        string siteText = OpenSiteBox.Text.Trim();
+        string? site = siteText.Length == 0 ? null : ProfileLauncher.SiteUrl(siteText);
+        if (siteText.Length > 0 && site is null)
+        {
+            Fail("Site to open must be a web address, like example.com or https://example.com/page.", OpenSiteBox);
+            return;
+        }
+        if (!TryParseDouble(OpenGapBox.Text, out double gapSeconds) || gapSeconds < 0 || gapSeconds > 600)
+        {
+            Fail("Wait between must be a number of seconds from 0 to 600.", OpenGapBox);
+            return;
+        }
+        var gap = TimeSpan.FromSeconds(gapSeconds);
+        SaveSettings();
+
         var kind = SelectedKind;
-        OpenAllButton.IsEnabled = DetectButton.IsEnabled = StartButton.IsEnabled = TestButton.IsEnabled = false;
+        using var cts = new CancellationTokenSource();
+        _openCts = cts;
+        OpenAllButton.Content = "Stop opening";
+        OpenOptions.IsEnabled = DetectButton.IsEnabled = StartButton.IsEnabled = TestButton.IsEnabled = false;
         StatusText.Text = $"Looking for {kind.Name} profiles with the extension…";
+        bool opened = false;
         try
         {
             var withExt = await Task.Run(() => ProfileLauncher.FindProfilesWithExtension(kind));
@@ -399,28 +432,44 @@ public partial class MainWindow : Window
                 .Select(p => p.Key).ToHashSet(StringComparer.OrdinalIgnoreCase));
             var toOpen = withExt.Where(p => !open.Contains(p.Key)).ToList();
             AddLog($"Open all: {withExt.Count} profile(s) have the extension ({string.Join(", ", withExt.Select(p => p.Name))}); " +
-                   $"{withExt.Count - toOpen.Count} already open.");
+                   $"{withExt.Count - toOpen.Count} already open, {toOpen.Count} to open" +
+                   (toOpen.Count > 1 ? $", {gapSeconds:0.#} s apart" : "") +
+                   (site is null ? "." : $", each with {site}."));
             foreach (var p in withExt.Where(p => !p.Enabled))
                 AddLog($"Open all: the extension is turned OFF in {p.Name}. Turn it on in chrome://extensions.");
 
-            string? site = OpenSiteCheck.IsChecked == true ? ProfileLauncher.SiteUrl(TabMatchBox.Text) : null;
-            if (OpenSiteCheck.IsChecked == true && site is null)
-                AddLog("Open all: the Site tab setting isn't an address (like example.com), so only the profiles are opened.");
-
-            int n = 0;
-            foreach (var p in toOpen)
+            for (int n = 0; n < toOpen.Count; n++)
             {
-                StatusText.Text = $"Opening {p.Name} ({++n} of {toOpen.Count})…";
-                try { ProfileLauncher.Open(kind, p, site is null ? Array.Empty<string>() : new[] { site }); }
+                var p = toOpen[n];
+                StatusText.Text = $"Opening {p.Name} ({n + 1} of {toOpen.Count})…";
+                try
+                {
+                    ProfileLauncher.Open(kind, p, site is null ? Array.Empty<string>() : new[] { site });
+                    opened = true;
+                    AddLog($"Open all: opened {p.Name} ({n + 1} of {toOpen.Count}).");
+                }
                 catch (Exception ex)
                 {
                     AddLog($"Open all: couldn't open {p.Name}: {ex.Message}");
                     break; // browser not found: the rest would fail the same way
                 }
-                await Task.Delay(1500); // one at a time, so the taskbar keeps this order
+
+                if (n == toOpen.Count - 1) break;
+                // Countdown to the next profile.
+                var next = DateTime.Now + gap;
+                while (DateTime.Now < next)
+                {
+                    int left = (int)Math.Ceiling((next - DateTime.Now).TotalSeconds);
+                    StatusText.Text = $"Opened {n + 1} of {toOpen.Count}. Next: {toOpen[n + 1].Name} in {left} s…  (click Stop opening to stop)";
+                    await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(500, Math.Max(1, (next - DateTime.Now).TotalMilliseconds))), cts.Token);
+                }
             }
 
-            if (toOpen.Count > 0) await Task.Delay(2500); // let the last windows appear
+            if (opened) await Task.Delay(2500, cts.Token); // let the last window appear
+        }
+        catch (OperationCanceledException)
+        {
+            AddLog("Open all: stopped.");
         }
         catch (Exception ex)
         {
@@ -428,7 +477,9 @@ public partial class MainWindow : Window
         }
         finally
         {
-            OpenAllButton.IsEnabled = DetectButton.IsEnabled = StartButton.IsEnabled = TestButton.IsEnabled = true;
+            _openCts = null;
+            OpenAllButton.Content = "Open all profiles with the extension";
+            OpenOptions.IsEnabled = DetectButton.IsEnabled = StartButton.IsEnabled = TestButton.IsEnabled = true;
         }
         await DetectAsync();
     }
@@ -1260,7 +1311,8 @@ public partial class MainWindow : Window
         _settings.ReplyMessages = _replies.Select(r => r.Text.Trim()).Where(t => t.Length > 0).ToList();
         _settings.ReplyDryRun = DryRunCheck.IsChecked == true;
         _settings.AutopilotMultitask = MultitaskModeRadio.IsChecked == true;
-        _settings.OpenSiteWithProfiles = OpenSiteCheck.IsChecked == true;
+        _settings.OpenSiteUrl = OpenSiteBox.Text.Trim();
+        _settings.OpenGapSeconds = OpenGapBox.Text.Trim();
         _settings.AutoRefreshEnabled = AutoRefreshCheck.IsChecked == true;
         _settings.AutoRefreshMinutes = AutoRefreshMinutesBox.Text.Trim();
         if (TryParseDouble(HostingEveryBox.Text, out var hm)) _settings.HostingEveryMinutes = hm;

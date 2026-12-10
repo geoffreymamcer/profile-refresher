@@ -2,6 +2,12 @@
 
 The app shows the section for the new version when an update is available. Keep each line short.
 
+## v1.5.0
+
+- Open all profiles: opens them one by one, 20 seconds apart (you can change the seconds)
+- New "Site to open" field: each profile goes to your site right after it opens
+- Shows a countdown to the next profile; click the button again to stop
+
 ## v1.4.1
 
 - When replying, Autopilot makes the window full height instead of maximizing it (the width stays the same)

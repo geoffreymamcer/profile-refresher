@@ -186,11 +186,26 @@
                     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                         <Button x:Name="OpenAllButton" HorizontalAlignment="Stretch" Click="OpenAll_Click"
                                 Content="Open all profiles with the extension"
-                                ToolTip="Opens every profile that has the helper extension loaded (skips ones already open), then detects them" />
-                        <CheckBox x:Name="OpenSiteCheck" Margin="0,6,0,0"
-                                  ToolTip="Opens the address from Site tab (Helper extension card). Leave off if the browser already reopens your tabs.">
-                            <TextBlock Style="{StaticResource Hint}" Text="Also open the site in each one" />
-                        </CheckBox>
+                                ToolTip="Opens every profile that has the helper extension loaded (skips ones already open), one at a time, then detects them" />
+                        <Grid x:Name="OpenOptions" Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Site to open" Style="{StaticResource Hint}" Margin="0,0,10,0" />
+                            <TextBox x:Name="OpenSiteBox" Grid.Column="1" Margin="0,2"
+                                     ToolTip="Opened in each profile right after it opens, e.g. example.com. Leave empty to open only the profiles." />
+                            <TextBlock Grid.Row="1" Text="Wait between" Style="{StaticResource Hint}" Margin="0,0,10,0" />
+                            <DockPanel Grid.Row="1" Grid.Column="1" Margin="0,2">
+                                <TextBox x:Name="OpenGapBox" Width="56" DockPanel.Dock="Left"
+                                         ToolTip="Seconds between opening one profile and the next" />
+                                <TextBlock Text="seconds per profile" Style="{StaticResource Hint}" Margin="8,0,0,0" />
+                            </DockPanel>
+                        </Grid>
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                         <TextBlock Text="Run order" Style="{StaticResource Hint}" Margin="0,0,0,4" />
