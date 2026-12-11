@@ -81,6 +81,8 @@ public partial class MainWindow : Window
         TelegramIncludeTextCheck.IsChecked = _settings.TelegramIncludeText;
         DryRunCheck.IsChecked = _settings.ReplyDryRun;
         (_settings.AutopilotMultitask ? MultitaskModeRadio : FocusModeRadio).IsChecked = true;
+        GameGuardCheck.IsChecked = _settings.GameGuard;
+        GameAppsBox.Text = _settings.GameApps;
         // First time: take the old "also open the Site tab address" choice over.
         OpenSiteBox.Text = _settings.OpenSiteUrl ??
             (_settings.OpenSiteWithProfiles ? ProfileLauncher.SiteUrl(_settings.SiteTabMatch) ?? "" : "");
@@ -173,7 +175,7 @@ public partial class MainWindow : Window
         StatusPanel.Visibility = Show(IsStatusTask || IsCombinedTask || IsChatTask);
         CombinedPanel.Visibility = Show(IsCombinedTask);
         ChatPanel.Visibility = Show(IsChatTask);
-        ModePanel.Visibility = Show(IsChatTask);
+        ModePanel.Visibility = Visibility.Visible; // Focus / Background mode and the game guard: every task
         ChatTimingPanel.Visibility = Show(IsChatTask);
         TelegramPanel.Visibility = Show(IsChatTask);
         TaskHint.Text = TaskCombo.SelectedIndex switch
@@ -186,7 +188,7 @@ public partial class MainWindow : Window
             _ => "",
         };
         ReadPanel.Visibility = Show(IsReadTask || IsChatTask);
-        ExtensionPanel.Visibility = Show(IsStatusTask || IsCombinedTask || IsReadTask || IsChatTask);
+        ExtensionPanel.Visibility = Visibility.Visible; // also Refresh: Background mode refreshes through the extension
         ReadHint.Text = IsChatTask
             ? "Replies in unread chats with the messages above. Every chat is saved here."
             : "Read only: opens unread chats and saves them. Nothing is sent.";
@@ -558,7 +560,10 @@ public partial class MainWindow : Window
         bool wantsRefresh = IsRefreshTask || IsCombinedTask || chatTask;
         bool wantsHosting = IsStatusTask || IsCombinedTask || chatTask;
         bool wantsRead = IsReadTask || chatTask;
-        bool wantsExtension = wantsHosting || wantsRead;
+        bool multitask = MultitaskModeRadio.IsChecked == true; // Background mode, any task
+        bool wantsExtension = wantsHosting || wantsRead || (multitask && wantsRefresh);
+        bool guardGames = GameGuardCheck.IsChecked == true;
+        var gameApps = GameGuard.ParseList(GameAppsBox.Text);
 
         string[]? replyMessages = null;
         bool dryRun = false;
@@ -596,8 +601,6 @@ public partial class MainWindow : Window
         LoopStep? readStep = null;
         ExtensionBridge? bridge = null;
 
-        bool multitask = chatTask && MultitaskModeRadio.IsChecked == true;
-
         if (wantsRefresh)
         {
             bool fallback = KeyFallbackCheck.IsChecked == true;
@@ -605,7 +608,12 @@ public partial class MainWindow : Window
             refreshStep = new LoopStep(
                 "Refresh",
                 "refreshing",
-                (profile, windows, ct) => Task.Run(() => TabRefresher.Refresh(windows, t, fallback)));
+                async (profile, windows, ct) =>
+                {
+                    // The reload button / F5 can bring the window forward: not while a game is in front.
+                    if (guardGames) await WaitWhileGameAsync(gameApps, $"refreshing {profile.DisplayName}", ct);
+                    return await Task.Run(() => TabRefresher.Refresh(windows, t, fallback));
+                });
         }
 
         if (wantsExtension)
@@ -613,6 +621,7 @@ public partial class MainWindow : Window
             bridge = new ExtensionBridge
             {
                 Multitask = multitask,
+                KeepWaitingForQuiet = guardGames ? () => GameGuard.GameInFront(gameApps) is not null : null,
                 AutoRefreshEnabled = AutoRefreshCheck.IsChecked == true,
                 AutoRefreshMinutes = int.TryParse(AutoRefreshMinutesBox.Text.Trim(), out int arm) ? Math.Clamp(arm, 2, 240) : 10,
             };
@@ -672,7 +681,15 @@ public partial class MainWindow : Window
         }
 
         // Brings the profile's window to the front and presses the extension shortcut.
-        Func<Task<bool>> TriggerFor(IntPtr hwnd) => () => Task.Run(() =>
+        // With the game guard on, it first waits while a game is in front.
+        Func<Task<bool>> TriggerFor(IntPtr hwnd) => async () =>
+        {
+            if (guardGames)
+                await WaitWhileGameAsync(gameApps, "bringing a browser window forward", _cts?.Token ?? CancellationToken.None);
+            return await FocusAndPressAsync(hwnd);
+        };
+
+        Task<bool> FocusAndPressAsync(IntPtr hwnd) => Task.Run(() =>
         {
             // Never press the shortcut unless this profile's window is really in front,
             // otherwise another profile's extension would pick up the job.
@@ -724,8 +741,7 @@ public partial class MainWindow : Window
         {
             var rd = readStep!;
             stepForLoop = _ => rd;  // used by "Test 1 profile": one chat pass
-            description = (multitask ? "MULTITASK MODE (no focus, no keys): " : "FOCUS MODE: ") +
-                (dryRun ? "DRY RUN (nothing is sent): " : "") +
+            description = (dryRun ? "DRY RUN (nothing is sent): " : "") +
                 $"reply in unread chats with {replyMessages!.Length} message(s) in sequence; opens only profiles with new " +
                 $"messages ({chatDelay.TotalSeconds:0.##}s after each), then 1 refresh pass ({refreshDelay.TotalSeconds:0.##}s " +
                 $"after each), repeating; I'm hosting every {hostingEvery.TotalMinutes:0.##} min";
@@ -765,6 +781,8 @@ public partial class MainWindow : Window
 
         bool continuous = chatTask && !testOnly;
         string extent = continuous ? "until Terminate" : $"{loops} loop(s)";
+        description = (multitask ? "BACKGROUND MODE (no focus, no keys): " : "FOCUS MODE: ") +
+                      (guardGames ? "game guard on; " : "") + description;
         AddLog($"{(testOnly ? "Test" : "Started")}: {description}; {selected.Count} profile(s) × {extent}, " +
                (continuous ? "I'm hosting " : "") +
                $"{delay.TotalSeconds:0.##}s delay" + (jitter > TimeSpan.Zero ? $" + up to {jitter.TotalSeconds:0.##}s random." : "."));
@@ -1137,6 +1155,23 @@ public partial class MainWindow : Window
         return true;
     }
 
+    /// <summary>Waits (checking every 2 s) while a game or full-screen app is in front. Logs when it starts and ends.</summary>
+    private async Task WaitWhileGameAsync(IReadOnlyCollection<string> extraApps, string what, CancellationToken ct)
+    {
+        string? game = GameGuard.GameInFront(extraApps);
+        if (game is null) return;
+        AddLog($"Game guard: {game} is in front, waiting before {what} (it would take the mouse away from the game).");
+        var started = DateTime.Now;
+        while ((game = GameGuard.GameInFront(extraApps)) is not null)
+        {
+            var mins = (int)(DateTime.Now - started).TotalMinutes;
+            await Dispatcher.InvokeAsync(() =>
+                StatusText.Text = $"Waiting: {game} is in front ({mins} min). Continues when you leave the game or switch to another window.");
+            await Task.Delay(2000, ct);
+        }
+        AddLog($"Game guard: the game isn't in front any more, continuing ({(DateTime.Now - started).TotalSeconds:0} s waited).");
+    }
+
     private bool TryReadExtensionOptions(out string tabMatch, out Hotkey? hotkey, out int stepMs)
     {
         tabMatch = TabMatchBox.Text.Trim();
@@ -1311,6 +1346,8 @@ public partial class MainWindow : Window
         _settings.ReplyMessages = _replies.Select(r => r.Text.Trim()).Where(t => t.Length > 0).ToList();
         _settings.ReplyDryRun = DryRunCheck.IsChecked == true;
         _settings.AutopilotMultitask = MultitaskModeRadio.IsChecked == true;
+        _settings.GameGuard = GameGuardCheck.IsChecked == true;
+        _settings.GameApps = GameAppsBox.Text.Trim();
         _settings.OpenSiteUrl = OpenSiteBox.Text.Trim();
         _settings.OpenGapSeconds = OpenGapBox.Text.Trim();
         _settings.AutoRefreshEnabled = AutoRefreshCheck.IsChecked == true;

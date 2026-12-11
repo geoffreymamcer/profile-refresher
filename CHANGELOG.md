@@ -2,6 +2,12 @@
 
 The app shows the section for the new version when an update is available. Keep each line short.
 
+## v1.6.0
+
+- Background mode now works for every task, also Refresh one tab and Post I'm hosting: no windows brought forward, no keys pressed
+- New game guard: never brings a browser window forward while a game or full-screen app is in front, so the game keeps the mouse (it waits instead)
+- Genshin Impact is in the game list by default; you can add other games
+
 ## v1.5.0
 
 - Open all profiles: opens them one by one, 20 seconds apart (you can change the seconds)

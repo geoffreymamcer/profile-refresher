@@ -276,21 +276,31 @@
                         <!-- Autopilot: Focus or Multitask -->
                         <Border x:Name="ModePanel" Style="{StaticResource Card}" Visibility="Collapsed">
                             <StackPanel>
-                                <TextBlock Text="While Autopilot runs" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                                <TextBlock Text="How it works with your PC" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
                                 <RadioButton x:Name="FocusModeRadio" GroupName="AutopilotMode" IsChecked="True">
                                     <StackPanel>
                                         <TextBlock Text="Focus mode" FontWeight="SemiBold" />
                                         <TextBlock Style="{StaticResource Hint}"
-                                                   Text="Brings each profile's window to the front and presses the shortcut. Fastest and most reliable; use it when you're away from the PC." />
+                                                   Text="Brings each profile's window to the front (and presses the shortcut). Fastest and most reliable; use it when you're away from the PC." />
                                     </StackPanel>
                                 </RadioButton>
                                 <RadioButton x:Name="MultitaskModeRadio" GroupName="AutopilotMode" Margin="0,8,0,0">
                                     <StackPanel>
-                                        <TextBlock Text="Multitask mode (new, testing)" FontWeight="SemiBold" />
+                                        <TextBlock Text="Background mode (Multitask)" FontWeight="SemiBold" />
                                         <TextBlock Style="{StaticResource Hint}"
-                                                   Text="Works in the background without taking over your keyboard or windows, so you can keep typing elsewhere. Can be slower. A profile that isn't linked yet, or whose extension doesn't answer, uses Focus mode for that step (shown in the log)." />
+                                                   Text="The extension refreshes, posts I'm hosting and replies by itself: no windows brought forward, no keys pressed, so you can keep typing or gaming. Can be slower. A profile that isn't linked yet, or whose extension doesn't answer, uses Focus mode for that step (shown in the log)." />
                                     </StackPanel>
                                 </RadioButton>
+                                <Border Style="{StaticResource Divider}" />
+                                <CheckBox x:Name="GameGuardCheck">
+                                    <TextBlock TextWrapping="Wrap"
+                                               Text="Don't interrupt games: never bring a browser window forward while a full-screen app or one of these is in front (waits instead)" />
+                                </CheckBox>
+                                <DockPanel Margin="28,6,0,0" IsEnabled="{Binding IsChecked, ElementName=GameGuardCheck}">
+                                    <TextBlock Text="Also these apps" Style="{StaticResource Hint}" Margin="0,0,10,0" />
+                                    <TextBox x:Name="GameAppsBox"
+                                             ToolTip="Program names, comma separated (as in Task Manager → Details, without .exe). For games you play in a window." />
+                                </DockPanel>
                             </StackPanel>
                         </Border>
 
