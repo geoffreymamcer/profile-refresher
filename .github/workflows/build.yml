@@ -32,6 +32,10 @@ jobs:
           & $iscc "/DAppVersion=$v" installer\ProfileRefresher.iss
           if ($LASTEXITCODE) { exit 1 }
 
+      - name: Test the game guard (full-screen and listed apps)
+        shell: pwsh
+        run: .\installer\gameguard-test.ps1
+
       - name: Test the installer (install, start, check, uninstall)
         shell: powershell
         run: .\installer\smoke-test.ps1

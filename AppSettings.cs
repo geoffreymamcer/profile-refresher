@@ -33,7 +33,9 @@ public sealed class AppSettings
     // "Chat & reply" task
     public List<string> ReplyMessages { get; set; } = new();
     public bool ReplyDryRun { get; set; } = true;
-    public bool AutopilotMultitask { get; set; }
+    public bool AutopilotMultitask { get; set; } // background mode (no focus); all tasks since v1.6
+    public bool GameGuard { get; set; } = true;
+    public string GameApps { get; set; } = "GenshinImpact, YuanShen";
     public bool OpenSiteWithProfiles { get; set; } // before v1.5: "also open the Site tab address"
     public string? OpenSiteUrl { get; set; }
     public string OpenGapSeconds { get; set; } = "20";

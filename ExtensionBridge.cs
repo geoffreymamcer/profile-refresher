@@ -79,6 +79,9 @@ public sealed class ExtensionBridge : IDisposable
     /// </summary>
     public bool Multitask { get; set; }
 
+    /// <summary>While this says true (a game is in front), a background job isn't switched to Focus mode yet.</summary>
+    public Func<bool>? KeepWaitingForQuiet { get; set; }
+
     /// <summary>Auto-refresh settings sent to the extensions (they keep them, also when the app is closed).</summary>
     public bool AutoRefreshEnabled { get; set; } = true;
     public int AutoRefreshMinutes { get; set; } = 10;
@@ -408,8 +411,16 @@ public sealed class ExtensionBridge : IDisposable
         {
             if (quiet)
             {
-                try { await picked.Task.WaitAsync(QuietPickupTimeout, ct); }
-                catch (TimeoutException) { }
+                for (;;)
+                {
+                    try { await picked.Task.WaitAsync(QuietPickupTimeout, ct); break; }
+                    catch (TimeoutException)
+                    {
+                        // A game is in front: bringing the window forward would take its mouse away,
+                        // so keep the job for the extension a while longer instead.
+                        if (KeepWaitingForQuiet?.Invoke() != true) break;
+                    }
+                }
 
                 bool fallBack;
                 lock (_lock)

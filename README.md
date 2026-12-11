@@ -132,6 +132,20 @@ When a conversation reaches **10 received and 10 sent** text messages, its file 
 
 Opening a chat marks it as read on the site, the same as when you open it yourself.
 
+## Gaming while it runs (Background mode and game guard)
+
+A game loses its mouse lock when another window comes to the front. Two settings under
+**How it works with your PC** (every task) keep that from happening:
+
+- **Background mode**: the extension refreshes, posts I'm hosting and replies by itself, without
+  bringing windows forward or pressing keys. A profile whose extension isn't linked yet (it links on its
+  first Focus-mode step, e.g. Test 1 profile once) or doesn't answer would use Focus mode for that step.
+- **Don't interrupt games** (on by default): before anything that brings a browser window forward (Focus
+  mode, a Background-mode step that has to use Focus mode, or the reload button / F5 refresh), the app
+  checks what's in front. If it's a full-screen app, or a program in the list (default `GenshinImpact,
+  YuanShen`, for games played in a window), it waits until you leave the game or switch windows. The log
+  says when it waits and continues.
+
 ## Frozen page fix (auto-refresh)
 
 The site's page sometimes stops updating: new chats don't show up in the list and the orange dot doesn't
